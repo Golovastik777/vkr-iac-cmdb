@@ -1,0 +1,42 @@
+@startuml c4-container
+!pragma layout smetana
+!include <C4/C4_Container>
+
+skinparam defaultFontName Arial
+skinparam dpi 150
+LAYOUT_TOP_DOWN()
+
+title Система управления серверной инфраструктурой — диаграмма контейнеров (C4, уровень 2)
+
+Person(eng, "Инженер эксплуатации", "Готовит изменения, ведёт учёт в CMDB")
+Person(maint, "Мейнтейнер", "Проверяет план и подтверждает применение")
+
+System_Boundary(sys, "Система управления инфраструктурой") {
+  Container(repo, "Репозиторий конфигураций", "GitLab, HCL", "Стеки и окружения Terragrunt, входные данные узлов")
+  Container(ci, "Конвейер GitLab CI", "OpenTofu, Terragrunt, Ansible", "plan, apply, временные окружения, проверка дрейфа")
+  Container(prov, "Провайдер VDSina", "Go, плагин OpenTofu", "Серверы, локальная сеть, адреса, расписания резервного копирования")
+  ContainerDb(state, "Хранилище состояния", "GitLab Terraform state", "Состояние каждого стека, блокировки")
+  Container(netbox, "NetBox (CMDB)", "Python, Django", "Конфигурационные единицы, адреса, сервисы, VPN, журнал изменений")
+  ContainerDb(nbdb, "База CMDB", "PostgreSQL", "Данные и журнал изменений NetBox")
+}
+
+System_Ext(vdsina, "API VDSina", "Серверы и локальная сеть хостинга")
+System_Ext(regru, "Рег.API", "DNS-зона домена, доступ только с разрешённых IP")
+System_Ext(hosts, "Серверы платформы", "k3s, резервное копирование, мониторинг, тестовая среда")
+System_Ext(mon, "Мониторинг", "VictoriaMetrics, vmalert, Alertmanager, Grafana")
+
+Rel(eng, repo, "Запрос на слияние", "HTTPS")
+Rel(eng, netbox, "Владельцы, сервисы, VPN-пиры", "HTTPS через VPN")
+Rel(maint, ci, "Подтверждает apply", "HTTPS")
+Rel(repo, ci, "Запускает конвейер")
+Rel(netbox, ci, "Вебхук при изменении", "HTTPS")
+Rel(ci, state, "Читает и пишет состояние", "HTTP, блокировка")
+Rel(ci, prov, "Вызывает")
+Rel(prov, vdsina, "Создаёт и читает ресурсы", "HTTPS, JSON")
+Rel(ci, regru, "Записи A, MX, TXT", "HTTPS")
+Rel(ci, netbox, "Читает префиксы, пишет факты", "REST API")
+Rel(netbox, nbdb, "Хранит", "SQL")
+Rel(ci, hosts, "Ansible по инвентарю из NetBox", "SSH через WireGuard")
+Rel(ci, mon, "Метрики дрейфа", "HTTP")
+Rel(mon, eng, "Оповещение о дрейфе")
+@enduml
