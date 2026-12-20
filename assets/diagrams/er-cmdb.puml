@@ -1,0 +1,131 @@
+@startuml er-cmdb
+!pragma layout smetana
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam dpi 150
+skinparam linetype ortho
+hide circle
+hide methods
+
+title Модель данных CMDB (ER-диаграмма, нотация IE)
+
+entity "Окружение\n(Cluster)" as cluster {
+  * id
+  --
+  * name «Г»
+  * тип: VPS VDSina «Г»
+  * дата-центр «Г»
+}
+
+entity "Роль\n(Role)" as role {
+  * id
+  --
+  * name «Г»
+}
+
+entity "Виртуальная машина\n(VirtualMachine)" as vm {
+  * id
+  --
+  * cluster_id <<FK>>
+  * role_id <<FK>>
+  * name «Г»
+  * status «Г»
+  * тариф VDSina «Г»
+  * шаблон ОС «Г»
+  расписание резервного копирования «Г»
+  номер запроса на слияние «Г»
+  срок жизни окружения «Г»
+  * ID сервера в VDSina «Ф»
+  vcpus, memory, disk «Ф»
+  описание, комментарии «Л»
+}
+
+entity "Интерфейс ВМ\n(VMInterface)" as iface {
+  * id
+  --
+  * vm_id <<FK>>
+  * name: eth0, ens6, wg0 «Г»
+}
+
+entity "IP-адрес\n(IPAddress)" as ip {
+  * id
+  --
+  * interface_id <<FK>>
+  * address: публичный, локальный «Ф»
+  * address: VPN, из префикса «Г»
+  dns_name «Г»
+}
+
+entity "Префикс\n(Prefix)" as prefix {
+  * id
+  --
+  * prefix «Л»
+  * назначение: локальная сеть, VPN «Л»
+  cluster_id <<FK>>
+}
+
+entity "Сервис\n(Service)" as svc {
+  * id
+  --
+  * vm_id <<FK>>
+  * name, protocol, ports «Л»
+}
+
+entity "VPN-туннель\n(Tunnel)" as tun {
+  * id
+  --
+  * name «Л»
+  * encapsulation: wireguard «Л»
+}
+
+entity "Окончание туннеля\n(TunnelTermination)" as term {
+  * id
+  --
+  * tunnel_id <<FK>>
+  * роль: шлюз, пир «Л»
+  interface_id <<FK>>
+  outside_ip_id <<FK>>
+  открытый ключ WireGuard «Л»
+  разрешённые адреса «Л»
+}
+
+entity "Назначение контакта\n(ContactAssignment)" as ca {
+  * id
+  --
+  * vm_id <<FK>>
+  * contact_id <<FK>>
+  * роль: владелец «Л»
+}
+
+entity "Контакт\n(Contact)" as contact {
+  * id
+  --
+  * имя, связь «Л»
+}
+
+entity "Журнал изменений\n(ObjectChange)" as oc {
+  * id
+  --
+  * время, пользователь, действие
+  * объект, данные до и после
+}
+
+cluster ||--o{ vm : содержит
+role ||--o{ vm : назначена
+vm ||--|{ iface : имеет
+iface ||--o{ ip : назначен
+prefix ||..o{ ip : выделяет
+vm ||--o{ svc : предоставляет
+tun ||--|{ term : "2 и более"
+iface |o..o{ term : точка окончания
+ip |o..o{ term : внешний адрес
+vm ||--o{ ca
+contact ||--o{ ca
+
+legend bottom left
+  «Г» — задаётся в репозитории конфигураций, в NetBox пишет Terraform, в интерфейсе не редактируется
+  «Ф» — фактическое значение у хостинга, в NetBox пишет Terraform
+  «Л» — задают люди в NetBox, Terraform это поле не изменяет
+  Журнал изменений NetBox ведёт для всех объектов автоматически
+endlegend
+@enduml

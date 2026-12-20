@@ -1,0 +1,51 @@
+@startuml seq-change
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam dpi 150
+skinparam sequenceMessageAlign center
+autonumber
+
+title Ввод нового сервера через запрос на слияние (UML, диаграмма последовательности)
+
+actor "Инженер" as eng
+actor "Мейнтейнер" as maint
+participant "GitLab\n(репозиторий)" as gl
+participant "Конвейер CI\n(Terragrunt, OpenTofu)" as ci
+database "Хранилище\nсостояния" as st
+participant "NetBox\n(CMDB)" as nb
+participant "API VDSina" as vds
+participant "Рег.API" as dns
+participant "Серверы" as srv
+
+eng -> gl : запрос на слияние: имя, роль,\nтариф, окружение нового сервера
+gl -> ci : конвейер запроса на слияние
+ci -> ci : fmt, validate,\nпоиск секретов в коде
+ci -> st : блокировка, чтение состояния стеков
+ci -> nb : свободный VPN-адрес в префиксе окружения
+ci -> vds : чтение текущих ресурсов
+ci -> gl : отчёт plan в запросе на слияние
+ci -> st : снятие блокировки
+
+maint -> gl : проверка plan, одобрение, слияние
+maint -> ci : ручной запуск apply\n(защищённое окружение)
+ci -> st : блокировка
+group strict [стек «серверы»]
+  ci -> vds : создать сервер, локальный адрес,\nрасписание резервного копирования
+  vds --> ci : ID сервера, публичный и локальный адрес
+end
+group strict [стек «CMDB»]
+  ci -> nb : ВМ, интерфейсы, адреса:\nполя «Г» и «Ф», выделенный VPN-адрес
+  note right of nb : журнал изменений\nфиксирует автора и время
+end
+group strict [стек «DNS»]
+  ci -> nb : адреса с dns_name
+  ci -> dns : запись A
+end
+ci -> st : запись состояния, снятие блокировки
+
+ci -> nb : динамический инвентарь (nb_inventory)
+ci -> srv : плейбуки ввода узла по SSH через WireGuard
+maint -> ci : подтверждение шагов межсетевого экрана\nи проверки резервного копирования
+ci -> srv : production-verify.yml
+srv --> ci : проверка пройдена
+@enduml

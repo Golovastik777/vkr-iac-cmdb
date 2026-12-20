@@ -1,0 +1,44 @@
+@startuml seq-drift
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam dpi 150
+skinparam sequenceMessageAlign center
+autonumber
+
+title Обнаружение и разрешение дрейфа (UML, диаграмма последовательности)
+
+participant "Расписание\nGitLab CI" as sch
+participant "Конвейер CI\n(Terragrunt, OpenTofu)" as ci
+database "Хранилище\nсостояния" as st
+participant "API VDSina,\nРег.API" as ext
+participant "NetBox\n(CMDB)" as nb
+participant "Мониторинг\n(VictoriaMetrics,\nAlertmanager)" as mon
+actor "Инженер" as eng
+participant "GitLab\n(репозиторий)" as gl
+
+sch -> ci : ежедневный запуск
+loop каждый стек рабочего окружения
+  ci -> st : блокировка, чтение состояния
+  ci -> ext : фактическое состояние ресурсов
+  ci -> nb : текущие значения полей «Г» и «Ф»
+  ci -> ci : plan с кодом возврата изменений,\nблоки check: неучтённые серверы
+  ci -> st : снятие блокировки
+end
+ci -> mon : метрики дрейфа по стекам и типам Д1–Д3
+
+alt расхождений нет
+  mon -> mon : метрики равны нулю
+else есть расхождения
+  mon -> eng : оповещение со ссылкой на отчёт plan
+  alt Д1: изменение у хостинга в обход кода, оно не нужно
+    eng -> ci : apply: вернуть ресурс к описанию
+  else Д1: изменение нужно сохранить
+    eng -> gl : запрос на слияние с новым значением «Г»
+  else Д2: поле «Г» или «Ф» исправлено вручную в NetBox
+    eng -> ci : apply: Terraform перезаписывает поле
+  else Д3: сервер есть у хостинга, но не описан
+    eng -> gl : запрос на слияние: блок import\nили решение об удалении
+  end
+  note over nb, gl : каждое решение остаётся в журнале NetBox\nи в истории конвейера GitLab
+end
+@enduml
