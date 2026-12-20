@@ -14,6 +14,7 @@ participant "API VDSina,\nРег.API" as ext
 participant "NetBox\n(CMDB)" as nb
 participant "Мониторинг\n(VictoriaMetrics,\nAlertmanager)" as mon
 actor "Инженер" as eng
+actor "Мейнтейнер" as maint
 participant "GitLab\n(репозиторий)" as gl
 
 sch -> ci : ежедневный запуск
@@ -31,13 +32,21 @@ alt расхождений нет
 else есть расхождения
   mon -> eng : оповещение со ссылкой на отчёт plan
   alt Д1: изменение у хостинга в обход кода, оно не нужно
-    eng -> ci : apply: вернуть ресурс к описанию
+    eng -> ci : запуск задания apply
+    maint -> ci : проверка plan, подтверждение apply\n(защищённое окружение)
+    ci -> ext : вернуть ресурс к описанию
   else Д1: изменение нужно сохранить
     eng -> gl : запрос на слияние с новым значением «Г»
+    maint -> gl : проверка plan, одобрение слияния
+    maint -> ci : подтверждение apply
   else Д2: поле «Г» или «Ф» исправлено вручную в NetBox
-    eng -> ci : apply: Terraform перезаписывает поле
+    eng -> ci : запуск задания apply
+    maint -> ci : проверка plan, подтверждение apply\n(защищённое окружение)
+    ci -> nb : перезапись поля значением Terraform
   else Д3: сервер есть у хостинга, но не описан
     eng -> gl : запрос на слияние: блок import\nили решение об удалении
+    maint -> gl : проверка plan, одобрение слияния
+    maint -> ci : подтверждение apply
   end
   note over nb, gl : каждое решение остаётся в журнале NetBox\nи в истории конвейера GitLab
 end
