@@ -1,6 +1,6 @@
 """Build the semester-7 deck on the slimmed ITMO template (stdlib only).
 
-usage: python3 -I build_pptx.py <slim_template_dir> <doklad.md> <c4.png> <out.pptx>
+usage: python3 -I build_pptx.py <slim_template_dir> <doklad.md> <out.pptx>
 The template dir keeps slide1 (title), slide12 (thanks) and layouts 1, 2, 14, 17.
 """
 import os
@@ -11,7 +11,6 @@ import tempfile
 import zipfile
 from xml.sax.saxutils import escape
 
-TPL, DOKLAD, C4, OUT = sys.argv[1:5]
 EMU = 914400
 FONT = "Golos Text"
 DARK, MUTED, ACCENT, TINT, NEUTRAL, WHITE, LINE = "141414", "6E6E73", "7A00E6", "F2E9FF", "F4F4F6", "FFFFFF", "DADAE0"
@@ -33,8 +32,10 @@ def e(v):
 
 
 class Slide:
+    """OOXML shapes plus a neutral record of them (specs) for other renderers."""
+
     def __init__(self):
-        self.shapes, self.next_id = [], 2
+        self.shapes, self.specs, self.next_id = [], [], 2
 
     def nid(self):
         self.next_id += 1
@@ -62,6 +63,8 @@ def paras_xml(paras, size, color, align, space, bold=False):
 def box(s, x, y, w, h, paras=None, size=14, color=DARK, align="l", anchor="t", fill=None, geom="rect",
         space=0, bold=False, outline=None, name="Text"):
     """A shape with optional text; geom: rect, roundRect, ellipse."""
+    s.specs.append(dict(kind="box", x=x, y=y, w=w, h=h, paras=paras, size=size, color=color, align=align,
+                        anchor=anchor, fill=fill, geom=geom, space=space, bold=bold, outline=outline))
     av = '<a:gd name="adj" fmla="val 10000"/>' if geom == "roundRect" else ""
     fill_xml = f'<a:solidFill><a:srgbClr val="{fill}"/></a:solidFill>' if fill else "<a:noFill/>"
     ln = (f'<a:ln w="19050"><a:solidFill><a:srgbClr val="{outline}"/></a:solidFill></a:ln>' if outline
@@ -82,6 +85,7 @@ def box(s, x, y, w, h, paras=None, size=14, color=DARK, align="l", anchor="t", f
 
 
 def title(s, text):
+    s.specs.append(dict(kind="title", text=text))
     s.shapes.insert(0,
         '<p:sp><p:nvSpPr><p:cNvPr id="2" name="Title 1"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr>'
         '<p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr><a:noAutofit/></a:bodyPr>'
@@ -100,6 +104,8 @@ def picture(s, rid, x, y, w, h, name="Picture"):
 def table(s, x, y, col_w, rows, size=12, row_h=0.34, hl_col=None, head_h=None, head_size=None):
     nr = len(rows)
     head_h = head_h or row_h
+    s.specs.append(dict(kind="table", x=x, y=y, col_w=col_w, rows=rows, size=size, row_h=row_h, hl_col=hl_col,
+                        head_h=head_h, head_size=head_size or size))
 
     def ln(tag, color):
         return (f'<a:{tag} w="12700"><a:solidFill><a:srgbClr val="{color}"/></a:solidFill></a:{tag}>' if color
@@ -156,19 +162,42 @@ def stat_card(s, x, y, w, h, num, label, num_w=1.35):
 
 # ---------- slides ----------
 SLIDES = []  # (name, layout, Slide, extra_rels)
+PERSON, CONTAINER, EXTERNAL, WIRE = "08427B", "438DD5", "6B6B6B", "7A7A80"
+
+
+def arrow(s, x1, y1, x2, y2, color=WIRE):
+    """Straight connector with an arrowhead at (x2, y2)."""
+    s.specs.append(dict(kind="line", x1=x1, y1=y1, x2=x2, y2=y2, color=color))
+    flip = (' flipH="1"' if x2 < x1 else "") + (' flipV="1"' if y2 < y1 else "")
+    i = s.nid()
+    s.shapes.append(
+        f'<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="{i}" name="Arrow {i}"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr>'
+        f'<p:spPr><a:xfrm{flip}><a:off x="{e(min(x1, x2))}" y="{e(min(y1, y2))}"/>'
+        f'<a:ext cx="{e(abs(x2 - x1))}" cy="{e(abs(y2 - y1))}"/></a:xfrm>'
+        '<a:prstGeom prst="straightConnector1"><a:avLst/></a:prstGeom>'
+        f'<a:ln w="19050"><a:solidFill><a:srgbClr val="{color}"/></a:solidFill>'
+        '<a:tailEnd type="triangle" w="med" len="med"/></a:ln></p:spPr></p:cxnSp>')
+
+
+def node(s, x, y, w, h, name, desc, fill):
+    box(s, x, y, w, h, [[(name, {"bold": True, "size": 14, "color": WHITE})], [(desc, {"size": 12, "color": WHITE})]],
+        fill=fill, geom="roundRect", anchor="ctr", align="ctr", space=2, name="Node")
+
+
+def wire_label(s, x, y, w, text, align="ctr"):
+    box(s, x, y, w, 0.42, [text], size=11, color=MUTED, align=align, anchor="ctr", name="Label")
 
 
 def s2():
     s, L = Slide(), L_WINDOW
     title(s, "Проблема")
-    key_line(s, L, "Нижний слой инфраструктуры «Почини.Онлайн» управляется вручную")
-    box(s, 0.6, 1.95, 3.95, 3.1, [
-        "6 серверов у хостинга VDSina: кластер k3s, резервное копирование, мониторинг, тестовая среда. Отдельно — сервер GitLab.",
-        "ОС, VPN и кластер уже настраивает Ansible, приложения разворачивает Flux.",
-        [("Серверы, локальная сеть и записи DNS", {"bold": True}), (" создаются руками в веб-панелях.", {})]], size=15, space=10)
-    for i, (n, l) in enumerate([("12", "шагов в инструкции ввода узла, часть — в панели хостинга"),
-                                ("149", "строк с вручную прописанными внутренними адресами в 8 репозиториях"),
-                                ("0", "серверов на учёте; расхождения с реальностью не отслеживаются")]):
+    key_line(s, L, "Серверы, сети и записи DNS создаются вручную")
+    box(s, 0.6, 2.05, 3.95, 2.9, [
+        "Объект — серверная инфраструктура платформы «Почини.Онлайн».",
+        "Настройка серверов уже автоматизирована, а их создание и учёт — нет."], size=16, space=14)
+    for i, (n, l) in enumerate([("15", "ручных действий при вводе сервера"),
+                                ("149", "строк с вручную прописанными адресами"),
+                                ("0", "серверов на учёте")]):
         stat_card(s, 4.8, 1.95 + i * 1.05, 4.6, 0.92, n, l)
     return s, L
 
@@ -176,94 +205,117 @@ def s2():
 def s3():
     s, L = Slide(), L_WINDOW
     title(s, "Актуальность")
-    key_line(s, L, "Расхождения признаны проблемой отрасли, а условия рынка изменились")
-    cards = [("Ручные операции ведут к ошибкам", "Дефекты и уязвимости находят даже в коде инфраструктуры (Rahman, 2019; Guerriero, 2019)."),
-             ("Поиск дрейфа стал отдельным продуктом", "NetBox Assurance (2025); в HCP Terraform проверка дрейфа только в платных редакциях."),
-             ("Рынок 2022–2025 изменился", "ServiceNow ушёл из России, реестр Terraform закрыт для российских IP, Terraform перешёл на BSL, появился OpenTofu."),
-             ("Готового решения нет", "Аналоги рассчитаны на сети и крупные облака; связки CMDB с Terraform и Ansible для VPS-хостинга нет.")]
+    key_line(s, L, "Ошибки персонала — частая причина крупных сбоев")
+    stat_card(s, 0.6, 1.95, 8.8, 1.0, "≈40\u00a0%", "организаций за три года пережили крупный сбой из-за ошибки персонала",
+              num_w=1.75)
+    box(s, 0.6, 2.98, 8.8, 0.34, ["85\u00a0% таких сбоев — из-за невыполнения или несовершенства процедур. "
+                                  "Uptime Institute, 2025"], size=11, color=MUTED)
+    cards = [("Кто страдает", "Небольшие команды без отдела эксплуатации, арендующие серверы у хостинг-провайдеров"),
+             ("Чего не хватает", "Корпоративные платформы ушли из России или платные, открытой связки учёта "
+                                 "и описания кодом нет")]
     for i, (hd, body) in enumerate(cards):
-        x, y = 0.6 + (i % 2) * 4.45, 1.95 + (i // 2) * 1.6
-        box(s, x, y, 4.3, 1.45, [[(hd, {"bold": True, "size": 15})], body], size=14, fill=NEUTRAL, geom="roundRect",
-            anchor="ctr", space=4)
-    box(s, 3.9, 5.3, 4.95, 0.26, ["Обзор литературы: 28 источников, 14 из них на русском языке"], size=10, color=MUTED, align="r")
+        box(s, 0.6 + i * 4.5, 3.5, 4.3, 1.55, [[(hd, {"bold": True, "size": 15, "color": ACCENT})], body], size=15,
+            fill=NEUTRAL, geom="roundRect", anchor="ctr", space=4)
     return s, L
 
 
 def s4():
     s, L = Slide(), L_PLAIN
     title(s, "Сравнение аналогов")
-    key_line(s, L, "Лучший аналог выполняет 6 из 8 критериев, проектируемое решение — все 8")
-    rows = [["Критерий", "NetBox + Assurance", "Nautobot + SSoT", "ServiceNow", "HCP Terraform", "Наше решение"],
-            ["Реестр конфигурационных единиц", "+", "+", "+", "−", "+"],
-            ["Серверы и сеть VDSina — кодом", "−", "−", "−", "−", "+"],
-            ["Terraform читает и пишет CMDB", "+", "+", "−", "−", "+"],
+    key_line(s, L, "Лучший аналог закрывает 6 из 8 критериев")
+    rows = [["Критерий", "NetBox + Assurance", "Nautobot + SSoT", "ServiceNow", "HCP Terraform", "Данная работа"],
+            ["Учёт конфигурационных единиц", "+", "+", "+", "−", "+"],
+            ["Создание серверов у хостинга кодом", "−", "−", "−", "−", "+"],
+            ["Связь CMDB с Terraform", "+", "+", "−", "−", "+"],
             ["Инвентарь Ansible из CMDB", "+", "+", "+", "−", "+"],
             ["Обнаружение дрейфа", "+", "−", "+", "+", "+"],
-            ["Открытая лицензия компонентов", "−", "+", "−", "−", "+"],
-            ["Работа без зарубежной подписки", "−", "+", "−", "−", "+"],
+            ["Открытая лицензия", "−", "+", "−", "−", "+"],
+            ["Без зарубежной подписки", "−", "+", "−", "−", "+"],
             ["Без лицензионных платежей", "−", "+", "−", "−", "+"],
             ["Итого из 8", "4", "6", "3", "1", "8"]]
-    table(s, 0.5, 1.42, [3.2, 1.15, 1.15, 1.15, 1.15, 1.15], rows, size=12, row_h=0.33, hl_col=5, head_h=0.5, head_size=11)
-    box(s, 0.5, 5.12, 8.3, 0.44, ["У Nautobot есть механизм синхронизации DiffSync, но интеграции с VDSina нет. "
-                                  "SimpleOne и Naumen: 2 из 8. Значения для собственного решения проектные."], size=10, color=MUTED)
+    table(s, 0.5, 1.42, [3.2, 1.15, 1.15, 1.15, 1.15, 1.15], rows, size=12, row_h=0.36, hl_col=5, head_h=0.5, head_size=11)
     return s, L
 
 
 def s5():
     s, L = Slide(), L_WINDOW
     title(s, "Цель и задачи")
-    key_line(s, L, "Цель: единый источник данных для Terraform и Ansible, меньше ручных операций, "
-                   "автоматический поиск расхождений")
-    tasks = [("Проанализировать инфраструктуру, снять базовые метрики", True),
-             ("Сравнить провайдеры и способы организации окружений", True),
-             ("Разработать модель данных CMDB", True),
-             ("Спроектировать архитектуру, сформулировать требования", True),
-             ("Доработать открытый провайдер VDSina", False),
-             ("Реализовать: NetBox, стеки Terragrunt, конвейер CI", False),
-             ("Оценить результат по метрикам «до/после»", False)]
+    box(s, 0.6, 1.2, 8.8, 1.12, [[("Цель работы — ", {"bold": True, "color": ACCENT}),
+                                  ("снижение трудоёмкости управления серверной инфраструктурой и обеспечение "
+                                   "соответствия учётных данных её фактическому состоянию путём разработки системы "
+                                   "на основе декларативного описания ресурсов и базы данных управления конфигурациями", {})]],
+        size=14, fill=TINT, geom="roundRect", anchor="ctr")
+    tasks = [("Проанализировать инфраструктуру, снять базовые показатели", True),
+             ("Сравнить существующие решения и инструменты", True),
+             ("Разработать модель данных базы конфигураций", True),
+             ("Спроектировать архитектуру системы", True),
+             ("Доработать открытый провайдер хостинга", False),
+             ("Реализовать систему на тестовой среде", False),
+             ("Оценить результат по показателям «до» и «после»", False)]
     for i, (t, done) in enumerate(tasks):
-        y = 2.0 + i * 0.43
-        box(s, 0.72, y + 0.1, 0.2, 0.2, None, fill=ACCENT if done else None, outline=None if done else ACCENT,
+        y = 2.48 + i * 0.39
+        box(s, 0.72, y + 0.1, 0.18, 0.18, None, fill=ACCENT if done else None, outline=None if done else ACCENT,
             geom="ellipse", name="Marker")
-        box(s, 1.05, y, 6.75, 0.4, [t], size=15, anchor="ctr")
-        box(s, 7.75, y, 1.6, 0.4, ["выполнено" if done else "8 семестр"], size=14, color=ACCENT if done else MUTED,
+        box(s, 1.05, y, 6.75, 0.38, [t], size=14, anchor="ctr")
+        box(s, 7.75, y, 1.6, 0.38, ["выполнено" if done else "8 семестр"], size=13, color=ACCENT if done else MUTED,
             anchor="ctr", align="r")
     return s, L
 
 
 def s6():
+    """Architecture as native shapes so every label stays readable on a projector."""
     s, L = Slide(), L_PLAIN
     title(s, "Архитектура решения")
-    key_line(s, L, "Внешние системы меняет только конвейер CI")
-    h = 3.95
-    picture(s, "rIdC4", 0.45, 1.38, h * 2175 / 1446, h, name="C4 container diagram")
-    for i, (n, l) in enumerate([("≈280", "объектов в 6 системах"), ("7", "стеков Terragrunt"),
-                                ("3", "типа окружений: рабочее, тестовое, временные")]):
-        box(s, 6.55, 1.45 + i * 1.25, 2.95, 0.55, [n], size=28, color=ACCENT, anchor="b", bold=True)
-        box(s, 6.55, 2.0 + i * 1.25, 2.95, 0.6, [l], size=14)
+    r1, r2, r3, h = 1.0, 2.55, 4.1, 1.0
+    c1, c1w, c2, c2w, cp, cpw, c3, c3w = 0.3, 1.75, 3.2, 2.3, 5.9, 1.5, 7.75, 1.95
+    node(s, c1, r1, c1w, h, "Инженер", "готовит изменения", PERSON)
+    node(s, c1, r2, c1w, h, "NetBox", "база конфигураций", CONTAINER)
+    node(s, c1, r3, c1w, h, "Мейнтейнер", "подтверждает применение", PERSON)
+    node(s, c2, r1, c2w, h, "Репозиторий", "описание ресурсов кодом", CONTAINER)
+    node(s, c2, r2, c2w, h, "Конвейер CI", "план, применение, поиск дрейфа", CONTAINER)
+    node(s, c2, r3, c2w, h, "Хранилище состояния", "с блокировками", CONTAINER)
+    node(s, cp, r1, cpw, h, "Провайдер хостинга", "доработка", CONTAINER)
+    node(s, c3, r1, c3w, h, "API хостинга", "серверы, локальная сеть", EXTERNAL)
+    node(s, c3, r2, c3w, h, "DNS регистратора", "записи домена", EXTERNAL)
+    node(s, c3, r3, c3w, h, "Серверы платформы", "кластер и служебные узлы", EXTERNAL)
+    m1, m2, x1, x2 = r1 + h / 2, r2 + h / 2, c1 + c1w / 2, c2 + c2w / 2
+    arrow(s, c1 + c1w, m1, c2, m1)                          # engineer -> repository
+    wire_label(s, c1 + c1w, r1 - 0.04, c2 - c1 - c1w, "запрос на слияние")
+    arrow(s, x1, r1 + h, x1, r2)                            # engineer -> NetBox
+    wire_label(s, x1 + 0.05, r1 + h + 0.07, 1.8, "владельцы, сервисы", align="l")
+    arrow(s, x2, r1 + h, x2, r2)                            # repository -> pipeline
+    arrow(s, c2, m2, c1 + c1w, m2)                          # pipeline -> NetBox
+    wire_label(s, c1 + c1w, m2 - 0.47, c2 - c1 - c1w, "факты с хостинга")
+    arrow(s, c1 + c1w, r3 + 0.3, c2, r2 + h - 0.15)         # maintainer -> pipeline
+    arrow(s, x2, r2 + h, x2, r3)                            # pipeline -> state
+    arrow(s, c2 + c2w, r2 + 0.2, cp + 0.4, r1 + h)          # pipeline -> provider
+    arrow(s, cp + cpw, m1, c3, m1)                          # provider -> hosting API
+    arrow(s, c2 + c2w, m2, c3, m2)                          # pipeline -> DNS
+    arrow(s, c2 + c2w, r2 + h - 0.15, c3, r3 + 0.35)        # pipeline -> servers
+    wire_label(s, 6.45, 3.38, 1.3, "Ansible по SSH", align="l")
     return s, L
 
 
 def s7():
     s, L = Slide(), L_WINDOW
     title(s, "Данные и дрейф")
-    key_line(s, L, "У каждого поля CMDB один владелец, поэтому любое расхождение разрешимо")
-    own = [("Г", "Репозиторий: имя, роль, тариф, окружение. Пишет Terraform"),
-           ("Ф", "Факт хостинга: ID, адреса, ресурсы. Пишет Terraform по API"),
-           ("Л", "Люди в NetBox: сервисы, VPN-пиры, владельцы. Terraform не меняет")]
+    key_line(s, L, "У каждого поля базы конфигураций один источник")
+    own = [("Код", "имя, роль, тариф, DNS-имя"),
+           ("Хостинг", "идентификатор, адреса, ресурсы"),
+           ("Люди", "владельцы, сервисы, описание")]
     for i, (k, t) in enumerate(own):
         y = 1.98 + i * 1.03
         box(s, 0.6, y, 4.3, 0.9, None, fill=TINT, geom="roundRect", name="Card")
-        box(s, 0.72, y + 0.17, 0.56, 0.56, [k], size=20, color=WHITE, align="ctr", anchor="ctr", fill=ACCENT,
-            geom="ellipse", bold=True)
-        box(s, 1.38, y, 3.45, 0.9, [t], size=14, anchor="ctr")
-    box(s, 5.15, 1.98, 4.25, 0.4, [[("Типы дрейфа и правила", {"bold": True})]], size=15, anchor="ctr")
-    drift = [("Д1", "Изменение у хостинга в обход кода → apply или запрос на слияние"),
-             ("Д2", "Ручная правка поля «Г» или «Ф» в NetBox → apply перезаписывает"),
-             ("Д3", "Сервер есть у хостинга, но не описан → import или удаление")]
-    for i, (k, t) in enumerate(drift):
-        box(s, 5.15, 2.4 + i * 0.72, 4.25, 0.68, [[(k + "  ", {"bold": True, "color": ACCENT}), (t, {})]], size=14, anchor="ctr")
-    box(s, 5.15, 4.55, 4.25, 0.55, ["apply в рабочем окружении — только после подтверждения мейнтейнера"], size=13,
+        box(s, 0.74, y + 0.2, 1.2, 0.5, [k], size=15, color=WHITE, align="ctr", anchor="ctr", fill=ACCENT,
+            geom="roundRect", bold=True)
+        box(s, 2.05, y, 2.8, 0.9, [t], size=14, anchor="ctr")
+    box(s, 5.15, 1.98, 4.25, 0.4, [[("Расхождение → правило", {"bold": True})]], size=15, anchor="ctr")
+    drift = ["Изменение в обход кода → откат или запрос на слияние",
+             "Ручная правка поля из кода → перезапись",
+             "Неучтённый сервер → импорт или удаление"]
+    for i, t in enumerate(drift):
+        box(s, 5.15, 2.45 + i * 0.7, 4.25, 0.64, [t], size=14, anchor="ctr")
+    box(s, 5.15, 4.6, 4.25, 0.5, ["Проверка каждый день, применение подтверждает мейнтейнер"], size=13,
         color=ACCENT, anchor="ctr", bold=True)
     return s, L
 
@@ -271,68 +323,63 @@ def s7():
 def s8():
     s, L = Slide(), L_PLAIN
     title(s, "Было и будет: ввод сервера")
-    key_line(s, L, "Ручных действий в три раза меньше, адреса берутся из NetBox")
+    key_line(s, L, "Ручных действий в три раза меньше")
     for i, (a, b, l) in enumerate([("15", "5", "ручных действий при вводе сервера"),
                                    ("149", "0", "строк с вручную прописанными адресами")]):
         y = 1.5 + i * 1.75
         box(s, 0.5, y, 3.7, 0.8, [[(a, {"color": MUTED}), (" → ", {"color": DARK}), (b, {"color": ACCENT})]],
             size=40, anchor="b", bold=True)
         box(s, 0.5, y + 0.82, 3.7, 0.55, [l], size=14)
-    rows = [["Показатель", "AS-IS", "TO-BE"],
-            ["Учёт сервера", "нет", "в NetBox сразу после apply"],
-            ["Записи DNS", "вручную в панели", "стек DNS по данным NetBox"],
-            ["Проверка до применения", "нет", "plan в запросе на слияние"],
-            ["Обнаружение дрейфа", "нет", "ежедневно, 3 типа"]]
+    rows = [["Показатель", "Сейчас", "После"],
+            ["Учёт сервера", "нет", "сразу после создания"],
+            ["Записи DNS", "вручную", "автоматически"],
+            ["Проверка до применения", "нет", "план в запросе на слияние"],
+            ["Поиск расхождений", "нет", "ежедневно"]]
     table(s, 4.45, 1.5, [1.9, 1.35, 1.85], rows, size=13, row_h=0.62, hl_col=2)
-    box(s, 0.5, 5.12, 8.3, 0.44, ["Значения TO-BE — проектные; замеры по методике М1–М6 — в 8 семестре."], size=10, color=MUTED)
     return s, L
 
 
 def s9():
     s, L = Slide(), L_WINDOW
     title(s, "Разработка")
-    key_line(s, L, "Три части, которые не сводятся к настройке готовых инструментов")
-    parts = [("Провайдер VDSina", "13 → 16 ресурсов: локальная сеть, дополнительные адреса, расписания резервного копирования. "
-                                  "Тесты на имитации API. Импорт рабочих серверов без пересоздания."),
-             ("Иерархия Terragrunt", "7 стеков с явными зависимостями. Окружения: рабочее, тестовое и временное на каждый "
-                                     "запрос на слияние. Состояние каждого стека — в GitLab."),
-             ("Конвейер CI", "plan в GitLab на каждый запрос на слияние, apply только с подтверждением. Создание и удаление "
-                                    "временных окружений. Ежедневная проверка дрейфа.")]
+    key_line(s, L, "Что создаётся в работе")
+    parts = [("Провайдер хостинга", "Локальная сеть, дополнительные адреса, резервное копирование, тесты"),
+             ("Конфигурации Terragrunt", "7 стеков; окружения: рабочее, тестовое, временные"),
+             ("Конвейер CI", "План на каждый запрос на слияние, применение с подтверждением, проверка дрейфа")]
     for i, (hd, body) in enumerate(parts):
         x = 0.6 + i * 2.95
-        box(s, x, 1.98, 2.8, 3.1, None, fill=NEUTRAL, geom="roundRect", name="Card")
-        box(s, x + 0.15, 2.1, 0.5, 0.5, [str(i + 1)], size=18, color=WHITE, align="ctr", anchor="ctr", fill=ACCENT,
+        box(s, x, 1.98, 2.8, 2.6, None, fill=NEUTRAL, geom="roundRect", name="Card")
+        box(s, x + 0.15, 2.12, 0.5, 0.5, [str(i + 1)], size=18, color=WHITE, align="ctr", anchor="ctr", fill=ACCENT,
             geom="ellipse", bold=True)
-        box(s, x + 0.72, 2.1, 2.0, 0.5, [hd], size=15, anchor="ctr", bold=True)
-        box(s, x + 0.12, 2.72, 2.58, 2.3, [body], size=14)
+        box(s, x + 0.72, 2.07, 2.0, 0.6, [hd], size=15, anchor="ctr", bold=True)
+        box(s, x + 0.12, 2.8, 2.58, 1.7, [body], size=15)
     return s, L
 
 
 def s10():
     s, L = Slide(), L_WINDOW
     title(s, "Итоги и план")
-    key_line(s, L, "Обоснование и проектирование приняты, весной — реализация и замеры")
+    key_line(s, L, "Весной — реализация и замеры")
     box(s, 0.6, 1.98, 4.1, 0.4, ["Сделано в 7 семестре"], size=15, bold=True)
-    done = ["ЛР 2: обзор 28 источников, сравнение 5 решений — принята",
-            "ЛР 3: 9 функциональных и 6 нефункциональных требований, 7 диаграмм — зачтена",
-            "Методика замеров М1–М6, база: 15 действий, 149 строк"]
+    done = ["Обоснование темы — принято", "Проектирование — зачтено", "Методика оценки и базовые замеры"]
     for i, t in enumerate(done):
-        y = 2.45 + i * 0.86
-        box(s, 0.68, y + 0.12, 0.2, 0.2, None, fill=ACCENT, geom="ellipse", name="Marker")
-        box(s, 1.0, y, 3.7, 0.8, [t], size=14)
+        y = 2.5 + i * 0.62
+        box(s, 0.68, y + 0.1, 0.18, 0.18, None, fill=ACCENT, geom="ellipse", name="Marker")
+        box(s, 1.0, y, 3.7, 0.4, [t], size=15, anchor="ctr")
     box(s, 5.0, 1.98, 4.4, 0.4, ["План на 8 семестр"], size=15, bold=True)
-    plan = [("Январь–февраль", "провайдер VDSina, NetBox на тестовой среде"),
-            ("Март", "стеки Terragrunt, импорт рабочего окружения"),
-            ("Апрель", "конвейер CI, временные окружения, проверка дрейфа"),
-            ("Май", "замеры «до/после», текст ВКР")]
+    plan = [("Январь–февраль", "провайдер, база конфигураций"),
+            ("Март", "описание инфраструктуры кодом"),
+            ("Апрель", "конвейер, проверка дрейфа"),
+            ("Май", "замеры, текст ВКР")]
     for i, (m, t) in enumerate(plan):
-        box(s, 5.0, 2.45 + i * 0.65, 4.4, 0.6, [[(m + ": ", {"bold": True, "color": ACCENT}), (t, {})]], size=14)
+        box(s, 5.0, 2.5 + i * 0.62, 4.4, 0.4, [[(m + ": ", {"bold": True, "color": ACCENT}), (t, {})]], size=15,
+            anchor="ctr")
     return s, L
 
 
 # ---------- notes ----------
-def notes_by_slide():
-    txt = open(DOKLAD, encoding="utf-8").read()
+def notes_by_slide(doklad):
+    txt = open(doklad, encoding="utf-8").read()
     out = {}
     for m in re.finditer(r"^## Слайд (\d+) — [^\n]*\n(.*?)(?=^## )", txt + "\n## end", re.S | re.M):
         out[int(m.group(1))] = [p.strip() for p in m.group(2).strip().split("\n\n") if p.strip()]
@@ -359,13 +406,16 @@ def rels(items):
             f'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{body}</Relationships>')
 
 
+BUILDERS = [s2, s3, s4, s5, s6, s7, s8, s9, s10]
+
+
 def main():
+    TPL, DOKLAD, OUT = sys.argv[1:4]
     work = tempfile.mkdtemp()
     d = os.path.join(work, "deck")
     shutil.copytree(TPL, d)
     P = lambda *a: os.path.join(d, *a)
-    shutil.copy(C4, P("ppt", "media", "c4-container.png"))
-    notes = notes_by_slide()
+    notes = notes_by_slide(DOKLAD)
 
     # document properties: the template carries its own authors, replace them with the deck's
     core = open(P("docProps/core.xml"), encoding="utf-8").read()
@@ -406,7 +456,7 @@ def main():
     s12 = s12.replace("</p:spTree>", "".join(num.shapes) + "</p:spTree>")
     open(P("ppt/slides/slide12.xml"), "w", encoding="utf-8").write(s12)
 
-    builders = [s2, s3, s4, s5, s6, s7, s8, s9, s10]
+    builders = BUILDERS
     ct = open(P("[Content_Types].xml"), encoding="utf-8").read()
     pres = open(P("ppt/presentation.xml"), encoding="utf-8").read()
     prels = open(P("ppt/_rels/presentation.xml.rels"), encoding="utf-8").read()
@@ -417,8 +467,6 @@ def main():
         name = f"slide{n}.xml"
         open(P("ppt/slides", name), "w", encoding="utf-8").write(slide_xml(s))
         items = [("rId1", "slideLayout", f"../slideLayouts/{layout}"), ("rIdN", "notesSlide", f"../notesSlides/notesSlide{n}.xml")]
-        if b is s6:
-            items.append(("rIdC4", "image", "../media/c4-container.png"))
         open(P("ppt/slides/_rels", name + ".rels"), "w", encoding="utf-8").write(rels(items))
         ct = ct.replace("</Types>", f'<Override PartName="/ppt/slides/{name}" ContentType="application/'
                                     'vnd.openxmlformats-officedocument.presentationml.slide+xml"/></Types>')
