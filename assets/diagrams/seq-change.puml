@@ -13,7 +13,7 @@ participant "GitLab\n(репозиторий)" as gl
 participant "Конвейер CI\n(Terragrunt, OpenTofu)" as ci
 database "Хранилище\nсостояния" as st
 participant "NetBox\n(CMDB)" as nb
-participant "API VDSina" as vds
+participant "API хостинга" as vds
 participant "Рег.API" as dns
 participant "Серверы" as srv
 

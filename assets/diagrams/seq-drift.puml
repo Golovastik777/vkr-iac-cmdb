@@ -10,7 +10,7 @@ title Обнаружение и разрешение дрейфа (UML, диаг
 participant "Расписание\nGitLab CI" as sch
 participant "Конвейер CI\n(Terragrunt, OpenTofu)" as ci
 database "Хранилище\nсостояния" as st
-participant "API VDSina,\nРег.API" as ext
+participant "API хостинга,\nРег.API" as ext
 participant "NetBox\n(CMDB)" as nb
 participant "Мониторинг\n(VictoriaMetrics,\nAlertmanager)" as mon
 actor "Инженер" as eng

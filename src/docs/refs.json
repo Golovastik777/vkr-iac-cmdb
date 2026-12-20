@@ -32,5 +32,6 @@
   "hcp-health": "HCP Terraform. Health assessments : документация / HashiCorp. – Текст : электронный. – URL: https://developer.hashicorp.com/terraform/cloud-docs/workspaces/health (дата обращения: 20.12.2026).",
   "servicenow-tf": "ServiceNow Service Graph Connector for Terraform : документация / HashiCorp. – Текст : электронный. – URL: https://developer.hashicorp.com/terraform/cloud-docs/integrations/service-now/service-graph (дата обращения: 20.12.2026).",
   "opentofu": "OpenTofu Announces Fork of Terraform : блог / OpenTofu. – Текст : электронный. – URL: https://opentofu.org/blog/opentofu-announces-fork-of-terraform/ (дата обращения: 20.12.2026).",
-  "yandex-mirror": "Ошибка при инициализации Terraform: failed to query available provider packages : документация / Yandex Cloud. – Текст : электронный. – URL: https://yandex.cloud/ru/docs/troubleshooting/terraform/known-issues/failed-to-quety-available-provider-packages (дата обращения: 20.12.2026)."
+  "yandex-mirror": "Ошибка при инициализации Terraform: failed to query available provider packages : документация / Yandex Cloud. – Текст : электронный. – URL: https://yandex.cloud/ru/docs/troubleshooting/terraform/known-issues/failed-to-quety-available-provider-packages (дата обращения: 20.12.2026).",
+  "uptime-2025": "Uptime Announces Annual Outage Analysis Report 2025 : пресс-релиз / Uptime Institute. – Текст : электронный. – URL: https://uptimeinstitute.com/about-ui/press-releases/uptime-announces-annual-outage-analysis-report-2025 (дата обращения: 20.12.2026)."
 }
